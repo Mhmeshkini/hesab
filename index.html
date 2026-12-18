@@ -210,7 +210,7 @@ const KEY='hesab-v2';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.projects)S={projects:[structuredClone(SEED)],cur:SEED.id};
-let view='rep',edit=null,compile=false,rep='summary',filter='all',armed='',lastLink='',ready=null,busy=false,openM=new Set(),rejId=null,busyJoin=false,viewing=null;
+let view='rep',edit=null,compile=false,rep='summary',filter='all',armed='',lastLink='',ready=null,busy=false,openM=new Set(),rejId=null,busyJoin=false,viewing=null,detailId=null;
 const P=()=>S.projects.find(p=>p.id===S.cur)||S.projects[0];
 const isAdmin=p=>!p.sync||p.sync.role==='admin';
 const myName=p=>isAdmin(p)?p.me:p.sync.me;
@@ -231,7 +231,7 @@ function today(){const p=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'num
 let tt;function toast(m){const t=$('#toast');t.textContent=fa(m);t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4000)}
 const TYPES={expense:'هزینه از تنخواه',direct:'پرداخت مستقیم کارفرما',charge:'شارژ تنخواه توسط کارفرما',transfer:'انتقال تنخواه بین اعضا',feepay:'پرداخت حق‌الزحمه',mgmt:'هزینه‌ی مدیریت',salary:'حقوق (طلب فرد)'};
 const FS={s:11,m:12.5,l:14},XS={s:10,m:12,l:14};
-const ERR={own:'تراکنش خودتان را نمی‌توانید تأیید کنید',denied:'دسترسی لازم را ندارید',closed:'این تراکنش دیگر در انتظار تأیید نیست',pending:'هنوز تراکنش تأییدنشده دارد',stale:'گزارش همین حالا تغییر کرده؛ دوباره بررسی کنید',mail:'ارسال ایمیل انجام نشد',bademail:'این ایمیل با ایمیل ثبت‌شده توسط مدیر یکی نیست',invalid:'این دعوت معتبر نیست یا قبلاً استفاده شده',badfile:'فایل معتبر نیست؛ فقط عکس یا PDF تا ۳ مگابایت',full:'تعداد فایل‌ها به سقف رسید',locked:'دعوت قفل شد؛ از مدیر بخواهید دوباره دعوت کند',badcode:'کد درست نیست',expired:'کد منقضی شد؛ دوباره کد بگیرید'};
+const ERR={own:'تراکنش خودتان را نمی‌توانید تأیید کنید',denied:'دسترسی لازم را ندارید',closed:'این تراکنش دیگر در انتظار تأیید نیست',pending:'هنوز تراکنش تأییدنشده دارد',stale:'گزارش همین حالا تغییر کرده؛ دوباره بررسی کنید',mail:'ارسال ایمیل انجام نشد',bademail:'این ایمیل با ایمیل ثبت‌شده توسط مدیر یکی نیست',invalid:'این دعوت معتبر نیست یا قبلاً استفاده شده',oldserver:'سرور هنوز نسخه‌ی قدیمی است؛ Code.gs جدید را در Apps Script بگذارید و New version بزنید',badfile:'فایل معتبر نیست؛ فقط عکس یا PDF تا ۳ مگابایت',full:'تعداد فایل‌ها به سقف رسید',locked:'دعوت قفل شد؛ از مدیر بخواهید دوباره دعوت کند',badcode:'کد درست نیست',expired:'کد منقضی شد؛ دوباره کد بگیرید'};
 const AV=p=>p.av||{};
 function av(p,n,sz=26){const im=AV(p)[n];return `<span class="av" style="width:${sz}px;height:${sz}px">${im?`<img src="${esc(im)}" alt="">`:esc([...String(n||'؟')][0])}</span>`}
 const fileBtns=x=>(x.fl||[]).map(f=>`<button class="lnk" data-a="viewFile" data-i="${esc(f.i)}">سند: ${esc(f.n)}${f.m==='application/pdf'?' (PDF)':''}</button>`).join('');
@@ -403,17 +403,32 @@ function txView(){
   <label style="margin-top:10px">نمایش<select id="filter">${opt([...FILTERS,...Object.entries(TYPES)],filter)}</select></label>
   ${l.map(x=>`<div class="card" data-a="open" data-id="${x.id}" role="button" tabindex="0"><div class="row"><span>${esc(x.desc||TYPES[x.t])}</span>${N(tot(x))}</div><div class="row mut"><span>${esc(x.d)} · ${TYPES[x.t]}${x.by?' · '+esc(x.by):''}${x.to?' · به '+esc(x.to):''}${x.t==='expense'?' · داخلی '+(x.itk||1)+(x.tk?' · کارفرمایی '+x.tk:' · ارائه نشده'):''}${x.doc?' · سند '+esc(x.doc):''}${x.fl?' · '+x.fl.length+' پیوست':''}</span>${chip(x)}</div></div>`).join('')||'<div class="card mut">تراکنشی برای نمایش نیست.</div>'}`;
 }
+function detailView(){
+  const p=P(),x=p.tx.find(y=>y.id===detailId);
+  if(!x){detailId=null;return inboxView()}
+  const R=(l,v)=>v||v===0?`<div class="row" style="padding:3px 0"><span class="mut">${l}</span><span>${v}</span></div>`:'';
+  const me=uname(p),can=txCan(p,x,me,isAdmin(p));
+  return `<div class="card"><div class="row"><b>${esc(x.desc||TYPES[x.t])}</b>${N(tot(x))}</div>
+  ${R('نوع',TYPES[x.t])}${R('تاریخ',esc(x.d))}${x.fee?R('کارمزد',N(x.fee)):''}${R('پرداخت‌کننده',esc(x.by))}${R('از',esc(x.frm))}${R('به',esc(x.to))}
+  ${x.t==='expense'?R('تنخواه داخلی',x.itk||1)+R('تنخواه کارفرمایی',x.tk?x.tk:'ارائه نشده'):''}${R('شماره سند',esc(x.doc))}${R('توضیحات',esc(x.note))}
+  ${['expense','direct'].includes(x.t)?R('دستمزد مدیر',x.com?'تعلق می‌گیرد':'تعلق نمی‌گیرد'):''}</div>
+  <div class="card"><b>سند پیوست</b>${(x.fl||[]).length?`<div style="display:flex;flex-direction:column;align-items:flex-start">${fileBtns(x)}</div>`:'<div class="mut">سندی پیوست نشده است.</div>'}</div>
+  <div class="card">${txInfo(p,x)}</div>
+  ${can?(rejId===x.id?`<div class="card">${inp('rej-reason','دلیل رد','')}<div class="btns"><button class="d" data-a="rejDo" data-id="${x.id}">ثبت رد</button><button data-a="rejCancel">انصراف</button></div></div>`
+    :`<div class="btns"><button class="p" data-a="apprOne" data-id="${x.id}" style="flex:1">تأیید</button><button class="d" data-a="rejOpen" data-id="${x.id}">رد</button></div>`):''}
+  <div class="btns" style="margin-top:8px"><button data-a="backDetail">بازگشت به کارتابل</button></div>`;
+}
 function inboxView(){
   const p=P(),d=inboxData(p);
   const groups=Object.entries(TYPES).map(([t,l])=>[l,d.tx.filter(x=>x.t===t)]).filter(g=>g[1].length);
   return `<div class="card"><div class="row"><b>تراکنش‌های منتظر تأیید شما</b><span class="mut">${d.tx.length}</span></div>
   ${d.tx.length?`<div class="btns" style="margin-top:8px"><label class="ck"><input type="checkbox" id="selAll">انتخاب همه</label><button class="p" data-a="apprSel">تأیید انتخاب‌شده‌ها</button></div>`:'<div class="mut">موردی نیست.</div>'}</div>`
   +groups.map(([l,list])=>`<h2>${l}</h2>`+list.map(x=>`<div class="card"><label class="ck" style="margin:0"><input type="checkbox" class="sel" value="${x.id}"><span style="flex:1">${esc(x.desc||TYPES[x.t])}</span>${N(tot(x))}</label>
-    <div class="mut">${esc(x.d)} · ${who(p,x.u)}${x.by&&x.by!==x.u?' · '+esc(x.by):''}${x.to?' · به '+esc(x.to):''}${x.doc?' · سند '+esc(x.doc):''}</div>
+    <div class="mut" data-a="detail" data-id="${x.id}" role="button" tabindex="0">${esc(x.d)} · ${who(p,x.u)}${x.by&&x.by!==x.u?' · '+esc(x.by):''}${x.to?' · به '+esc(x.to):''}${x.doc?' · سند '+esc(x.doc):''}</div>
     ${x.note?`<div class="mut">${esc(x.note)}</div>`:''}
     ${x.fl?`<div style="display:flex;flex-direction:column;align-items:flex-start">${fileBtns(x)}</div>`:''}
     ${rejId===x.id?`<div style="margin-top:8px">${inp('rej-reason','دلیل رد','')}<div class="btns"><button class="d" data-a="rejDo" data-id="${x.id}">ثبت رد</button><button data-a="rejCancel">انصراف</button></div></div>`
-      :`<div class="btns" style="margin-top:8px"><button data-a="apprOne" data-id="${x.id}">تأیید</button><button class="d" data-a="rejOpen" data-id="${x.id}">رد</button></div>`}</div>`).join('')).join('')
+      :`<div class="btns" style="margin-top:8px"><button data-a="detail" data-id="${x.id}">جزئیات و سند${x.fl?' ('+x.fl.length+')':''}</button><button data-a="apprOne" data-id="${x.id}">تأیید</button><button class="d" data-a="rejOpen" data-id="${x.id}">رد</button></div>`}</div>`).join('')).join('')
   +`<h2>گزارش‌های منتظر امضای شما</h2>`+(d.reps.map(r=>`<div class="card"><div class="row"><span>${esc(r.name)}</span><button data-a="goRep" data-id="${esc(r.id)}">مشاهده</button></div>${r.pend?`<div class="mut bad">${r.pend} تراکنش هنوز تأیید نشده</div>`:'<div class="mut good">آماده‌ی امضا</div>'}</div>`).join('')||'<div class="card mut">موردی نیست.</div>');
 }
 function repView(){
@@ -477,7 +492,7 @@ function render(){
   if(p.sync&&p.sync.pending==='join')view='join';else if(view==='join')view='rep';
   if(view!=='up'&&view!=='join'&&!tabs(p).some(t=>t[0]===view))view='rep';
   const needMe=isAdmin(p)&&!p.me&&view!=='up'&&view!=='join';
-  $('#app').innerHTML=`<h1>${esc(p.name)}</h1>${syncBadge(p)}<div style="height:10px"></div>`+(needMe?meCard(p):({tx:txView,rep:repView,inbox:inboxView,set:setView,up:upload,join:()=>joinView(p)})[view]());
+  $('#app').innerHTML=`<h1>${esc(p.name)}</h1>${syncBadge(p)}<div style="height:10px"></div>`+(needMe?meCard(p):({tx:txView,rep:repView,inbox:()=>detailId?detailView():inboxView(),set:setView,up:upload,join:()=>joinView(p)})[view]());
   $('#nav').innerHTML=view==='join'||view==='up'||needMe?'':tabs(p).map(([k,t])=>`<button data-a="nav" data-v="${k}" aria-current="${view===k}">${t}</button>`).join('');
   faDom($('#app'));faDom($('#nav'));if(!needMe)preview();
 }
@@ -502,7 +517,7 @@ async function actTx(ids,ok,reason){
   const p=P();
   if(p.sync){const d=await act(p,{action:'txap',ids,ok,reason,d:today()});if(d)toast(ok?'تأیید شد':'رد شد')}
   else{let err=null,n=0;ids.forEach(id=>{const x=p.tx.find(t=>t.id===id),e=x?applyTx(p,x,uname(p),true,ok,reason,today()):'closed';e?err=e:n++});persist();toast(n?(ok?'تأیید شد':'رد شد'):ERR[err])}
-  rejId=null;render();
+  rejId=null;detailId=null;render();
 }
 async function approve(p){
   const r=getReports(p).find(r=>r.id===rep),h=hash(r),who=myName(p);
@@ -527,10 +542,12 @@ document.addEventListener('click',async e=>{
   if(a==='viewFile'){await openFile(p,b.dataset.i);return}
   if(a==='closeView'){closeView();return}
   if(a==='saveView'){if(viewing)saveFile(viewing.name,viewing.blob);return}
+  if(a==='detail'){detailId=+b.dataset.id;rejId=null;render();scrollTo(0,0);return}
+  if(a==='backDetail'){detailId=null;rejId=null;render();return}
   if(a==='goRep'){rep=b.dataset.id;view='rep';render();scrollTo(0,0);return}
   if(a==='join1'||a==='join2'){await joinStep(p,a);return}
   if(a!=='delTx'&&a!=='kick')armed='';
-  if(a==='nav'){view=b.dataset.v;edit=null;compile=false;scrollTo(0,0)}
+  if(a==='nav'){detailId=null;view=b.dataset.v;edit=null;compile=false;scrollTo(0,0)}
   else if(a==='setMe'){const n=($('#me-new').value.trim()||($('#me-sel')?$('#me-sel').value:''));
     if(!n||/[|:]/.test(n)){toast('نام را مشخص کنید');return}
     if(!p.partners.some(m=>m.n===n))p.partners.push({n,s:p.partners.length?0:100,email:'',acc:ADMINACC()});
@@ -612,7 +629,7 @@ async function uploadFiles(p,list){
       else{toast('فقط عکس یا PDF');continue}
       toast('در حال ارسال سند…');
       const d=await api(p.sync,{action:'upfile',name:f.name.replace(/\.[^.]+$/,'')||'سند',mime,data:b64,d:today()});
-      (edit.fl??=[]).push(d.f);n++;
+      if(!d.f)throw Error('oldserver');(edit.fl??=[]).push(d.f);n++;
     }catch(e){toast(ERR[e.message]||'ارسال سند انجام نشد؛ اینترنت را بررسی کنید')}
   }
   if(n)toast('سند اضافه شد؛ برای ثبت نهایی «ثبت» را بزنید');render();
@@ -661,6 +678,8 @@ async function sync(extra){
   try{
     const ops=diff(p,p.sync.base),sent=structuredClone({tx:p.tx,cfg:cfgOf(p)});
     const d=await api(p.sync,{rev:p.sync.rev,ops});
+    const lost=(ops.put||[]).some(x=>x.fl&&(d.tx||[]).some(y=>y.id===x.id&&!y.fl));
+    if(lost)toast('سند ذخیره نشد؛ Code.gs جدید را Deploy کنید');
     if(!d.same){apply(p,d,sent);persist();if(!editing())render()}
     setState('🟢 همگام است');ok=true;
   }catch(e){setState(e.message==='denied'?'🔴 دسترسی ندارید':'🟠 بدون اتصال؛ بعداً ارسال می‌شود')}
