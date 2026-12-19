@@ -210,7 +210,7 @@ const KEY='hesab-v2';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.projects)S={projects:[structuredClone(SEED)],cur:SEED.id};
-let view='rep',edit=null,compile=false,rep='summary',filter='all',armed='',lastLink='',ready=null,busy=false,openM=new Set(),rejId=null,busyJoin=false,viewing=null,detailId=null;
+let view='rep',edit=null,compile=false,rep='summary',filter='all',armed='',lastLink='',ready=null,busy=false,openM=new Set(),rejId=null,busyJoin=false,viewing=null,detailId=null,diagOut=[];
 const P=()=>S.projects.find(p=>p.id===S.cur)||S.projects[0];
 const isAdmin=p=>!p.sync||p.sync.role==='admin';
 const myName=p=>isAdmin(p)?p.me:p.sync.me;
@@ -465,7 +465,7 @@ function setView(){
   const p=P();
   const proj=`<div class="card"><label>پروژه<select id="proj">${opt(S.projects.map(x=>[x.id,x.name]),p.id)}</select></label>${isAdmin(p)?'<div class="btns"><button data-a="newProj">پروژه‌ی جدید</button></div>':''}</div>`;
   const join=`<div class="card"><b>اتصال به پروژه‌ی مشترک</b>${inp('joinLink','لینک مدیر یا دعوت','','dir="ltr"')}<button data-a="join">اتصال</button></div>`;
-  if(!isAdmin(p))return proj+profileCard(p)+join+'<div class="card"><b>نصب روی آیفون</b><div class="mut">در Safari دکمه‌ی Share و سپس Add to Home Screen را بزنید.</div></div>';
+  if(!isAdmin(p))return proj+profileCard(p)+diagCard(p)+join+'<div class="card"><b>نصب روی آیفون</b><div class="mut">در Safari دکمه‌ی Share و سپس Add to Home Screen را بزنید.</div></div>';
   return proj+(p.me?profileCard(p):'')+`<div class="card">${inp('s-name','نام پروژه',p.name)}${inp('s-client','نام کارفرما',p.client||'')}${inp('s-rate','درصد حق‌الزحمه',p.rate,M)}${inp('s-ceil','سقف تنخواه (تومان)',fmt(p.ceil),M)}${inp('s-th','درصد هزینه‌کرد برای شارژ مجدد',p.th,M)}${inp('s-code','پیشوند کد فرم',p.code,'dir="ltr"')}${inp('s-rev','بازنگری',p.rev,'data-fa')}
   <h2>اعضا، سهم و سطح دسترسی</h2>${p.partners.map((m,i)=>memberCard(p,m,i)).join('')}
   ${lastLink?`<label>لینک دعوت (بدون تأیید ایمیل کار نمی‌کند)<input readonly value="${esc(lastLink)}" dir="ltr"></label>`:''}
@@ -475,8 +475,17 @@ function setView(){
   <label>جای لوگو<select id="s-pos">${opt([['right','راست'],['left','چپ'],['center','وسط']],p.pos)}</select></label>
   <label>رنگ خط سربرگ<input type="color" id="s-color" value="${esc(p.color)}" style="height:40px"></label>
   <label>فایل فونت B Nazanin (برای دیدن روی این دستگاه)<input type="file" id="s-font" accept=".ttf,.woff,.woff2"></label>
-  <button class="p" data-a="saveSet" style="width:100%">ذخیره‌ی تنظیمات</button></div>${p.sync||window.claude?.use?'':join}
+  <button class="p" data-a="saveSet" style="width:100%">ذخیره‌ی تنظیمات</button></div>${diagCard(p)}${p.sync||window.claude?.use?'':join}
   <div class="card"><b>پشتیبان‌گیری</b><div class="btns"><button data-a="backup">دانلود پشتیبان</button></div><label style="margin-top:8px">بازیابی از فایل پشتیبان<input type="file" id="restore" accept=".json,application/json"></label></div>`;
+}
+const diagCard=p=>p.sync?`<div class="card"><b>عیب‌یابی اتصال</b><div class="mut">اگر ارسال سند خطا می‌دهد، این را بزنید و نتیجه را برای پشتیبان بفرستید.</div><button data-a="diag" style="margin-top:8px">آزمایش اتصال</button>${diagOut.length?`<div dir="ltr" style="text-align:left;font-size:13px;margin-top:8px">${diagOut.map(esc).join('<br>')}</div>`:''}</div>`:'';
+async function diag(p){
+  diagOut=['شروع…'];render();
+  const line=async(label,fn)=>{const t=Date.now();try{const r=await fn();diagOut.push(`${label}: OK ${((Date.now()-t)/1000).toFixed(1)}s ${r||''}`)}catch(e){diagOut.push(`${label}: FAIL ${e.message} ${((Date.now()-t)/1000).toFixed(1)}s`)}render()};
+  diagOut=[];
+  for(const n of [100,20000,60000,200000,500000])await line(`ping ${n}B`,()=>api(p.sync,{action:'ping',data:'A'.repeat(n)}).then(d=>'len='+d.len));
+  if(isAdmin(p))await line('drive',()=>api(p.sync,{action:'drivetest'}).then(d=>d.folder));
+  diagOut.push('UA: '+navigator.userAgent.slice(0,80),'online: '+navigator.onLine);render();
 }
 const joinView=p=>{const j=p.sync.join||{},ios=/iPad|iPhone/.test(navigator.userAgent)&&!navigator.standalone;
   return `<div class="card"><b>ورود به پروژه</b>${ios?'<div class="mut bad">اول در Safari دکمه‌ی Share و سپس Add to Home Screen را بزنید و برنامه را از آیکون جدید باز کنید. بعد ادامه دهید.</div>':''}
@@ -539,6 +548,7 @@ document.addEventListener('click',async e=>{
   if(a==='rejOpen'){rejId=+b.dataset.id;render();return}
   if(a==='rejCancel'){rejId=null;render();return}
   if(a==='rejDo'){const r=$('#rej-reason').value.trim();if(!r){toast('دلیل رد را بنویسید');return}await actTx([+b.dataset.id],false,r);return}
+  if(a==='diag'){await diag(p);return}
   if(a==='viewFile'){await openFile(p,b.dataset.i);return}
   if(a==='closeView'){closeView();return}
   if(a==='saveView'){if(viewing)saveFile(viewing.name,viewing.blob);return}
