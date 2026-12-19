@@ -630,7 +630,7 @@ async function uploadFiles(p,list){
       toast('در حال ارسال سند…');
       const d=await api(p.sync,{action:'upfile',name:f.name.replace(/\.[^.]+$/,'')||'سند',mime,data:b64,d:today()});
       if(!d.f)throw Error('oldserver');(edit.fl??=[]).push(d.f);n++;
-    }catch(e){toast(ERR[e.message]||'ارسال سند انجام نشد؛ اینترنت را بررسی کنید')}
+    }catch(e){toast(ERR[e.message]||('ارسال سند انجام نشد: '+e.message))}
   }
   if(n)toast('سند اضافه شد؛ برای ثبت نهایی «ثبت» را بزنید');render();
 }
@@ -645,7 +645,7 @@ async function openFile(p,fid){
     const v=document.createElement('div');v.id='viewer';
     v.innerHTML='<div class="vh"><b></b><button data-a="saveView">ذخیره / ارسال</button><button data-a="closeView">بستن</button></div>'+(pdf?`<iframe src="${url}" title="سند"></iframe>`:`<div class="vi"><img src="${url}" alt="سند"></div>`);
     v.querySelector('b').textContent=d.name;document.body.appendChild(v);$('#toast').hidden=true;
-  }catch(e){toast(ERR[e.message]||'سند باز نشد؛ اینترنت را بررسی کنید')}
+  }catch(e){toast(ERR[e.message]||('سند باز نشد: '+e.message))}
 }
 
 /* ---------- همگام‌سازی ---------- */
